@@ -1,11 +1,17 @@
-A very simple relay for testing with nostr clients.
+A very simple relay for testing with nostr clients. Events are kept in memory and cleared every 30 seconds.
 
 `pnpm install && pnpm start`
 
-## Configurations
+Or with Docker:
 
-The port on which the application will be executed\
-`PORT=4736`
+```sh
+docker build -t bucket .
+docker run -p 4736:4736 --env-file .env bucket
+```
 
-(Optional) Interval in seconds to purge events\
-`PURGE_INTERVAL=86400`
+## Configuration
+
+Set these in the environment, or in `.env` when using `pnpm start`.
+
+- `PORT`: the port to listen on, e.g. `4736`
+- `RELAY_NAME`, `RELAY_ICON`, `RELAY_DESCRIPTION`, `RELAY_PUBKEY`: optional NIP-11 relay information

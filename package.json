@@ -1,14 +1,14 @@
 {
+  "private": true,
   "packageManager": "pnpm@12.15.0",
   "engines": {
     "node": ">=26"
   },
   "dependencies": {
-    "dotenv": "^16.3.1",
-    "nostr-tools": "^2.7.2",
-    "ws": "^8.13.0"
+    "nostr-tools": "^2.26.1",
+    "ws": "^8.23.1"
   },
   "scripts": {
-    "start": "node src/index.js"
+    "start": "node --env-file-if-exists=.env src/index.js"
   }
 }

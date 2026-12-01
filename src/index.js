@@ -1,9 +1,6 @@
 const http = require('http')
-const dotenv = require('dotenv')
 const {matchFilters, verifyEvent} = require('nostr-tools')
 const {WebSocketServer} = require('ws')
-
-dotenv.config()
 
 const server = http.createServer((req, res) => {
   if (req.url === '/' && req.headers.accept === 'application/nostr+json') {
@@ -124,7 +121,7 @@ wss.on('connection', socket => {
   socket.on('close', () => {
     clearInterval(resetMessageCount)
 
-    for (const [subid, gsubid] of lsubs.entries()) {
+    for (const gsubid of lsubs.values()) {
       gsubs.delete(gsubid)
     }
 
@@ -135,3 +132,8 @@ wss.on('connection', socket => {
 server.listen(process.env.PORT, () => {
   console.log('Running on port', process.env.PORT)
 })
+
+// Node ignores these signals when running as PID 1, as it does in a container
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.on(signal, () => process.exit())
+}
