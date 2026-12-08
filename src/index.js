@@ -26,21 +26,40 @@ const server = http.createServer((req, res) => {
 })
 
 const MAX_SUBS = 10
+const MAX_CONNECTIONS_PER_IP = 10
 const MAX_MESSAGES_PER_MINUTE = 120
 const MAX_BUFFERED_BYTES = 1_000_000
 
+// NIP-44 allows 64KB of plaintext, which NIP-46 requests carry as ~88KB of base64
+const MAX_PAYLOAD_BYTES = 128 * 1024
+
 const gsubs = new Map()
 const events = new Map()
-const wss = new WebSocketServer({server, maxPayload: 64 * 1024})
+const connectionCounts = new Map()
+const messageCounts = new Map()
 
 setInterval(() => events.clear(), 30_000)
+setInterval(() => messageCounts.clear(), 60_000)
 
-wss.on('connection', socket => {
+// Caddy replaces X-Forwarded-For with the address of the client it proxies for
+const getIp = req => req.headers['x-forwarded-for']?.split(',').at(-1).trim() ?? req.socket.remoteAddress
+
+const wss = new WebSocketServer({
+  server,
+  maxPayload: MAX_PAYLOAD_BYTES,
+  verifyClient: ({req}, accept) => {
+    const isOverLimit = (connectionCounts.get(getIp(req)) ?? 0) >= MAX_CONNECTIONS_PER_IP
+
+    accept(!isOverLimit, 429, 'Too Many Requests')
+  },
+})
+
+wss.on('connection', (socket, req) => {
+  const ip = getIp(req)
   const conid = Math.random().toString().slice(2)
   const lsubs = new Map()
-  let messageCount = 0
 
-  const resetMessageCount = setInterval(() => { messageCount = 0 }, 60_000)
+  connectionCounts.set(ip, (connectionCounts.get(ip) ?? 0) + 1)
 
   // Drop messages for clients that aren't keeping up rather than buffering them
   const send = msg => {
@@ -55,8 +74,13 @@ wss.on('connection', socket => {
     }
   }
 
+  // Counted per IP, since a client could reset a per-connection count by reconnecting
   socket.on('message', msg => {
-    if (++messageCount > MAX_MESSAGES_PER_MINUTE) {
+    const messageCount = (messageCounts.get(ip) ?? 0) + 1
+
+    messageCounts.set(ip, messageCount)
+
+    if (messageCount > MAX_MESSAGES_PER_MINUTE) {
       return socket.close(1008, 'rate-limited')
     }
 
@@ -119,7 +143,13 @@ wss.on('connection', socket => {
   })
 
   socket.on('close', () => {
-    clearInterval(resetMessageCount)
+    const connectionCount = connectionCounts.get(ip) - 1
+
+    if (connectionCount > 0) {
+      connectionCounts.set(ip, connectionCount)
+    } else {
+      connectionCounts.delete(ip)
+    }
 
     for (const gsubid of lsubs.values()) {
       gsubs.delete(gsubid)
