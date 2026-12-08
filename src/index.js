@@ -1,6 +1,12 @@
 const http = require('http')
-const {matchFilters, verifyEvent} = require('nostr-tools')
+const {matchFilters, validateEvent} = require('nostr-tools')
+const {setNostrWasm, verifyEvent} = require('nostr-tools/wasm')
+const {initNostrWasm} = require('nostr-wasm')
 const {WebSocketServer} = require('ws')
+
+// The WASM verifier reads only as many bytes as the id and sig provide, so check they're complete first
+const isValid = event =>
+  validateEvent(event) && /^[0-9a-f]{64}$/.test(event.id) && /^[0-9a-f]{128}$/.test(event.sig) && verifyEvent(event)
 
 const server = http.createServer((req, res) => {
   if (req.url === '/' && req.headers.accept === 'application/nostr+json') {
@@ -90,7 +96,7 @@ wss.on('connection', (socket, req) => {
       if (message[0] === 'EVENT') {
         const event = message[1]
 
-        if (!verifyEvent(event)) {
+        if (!isValid(event)) {
           return send(['OK', event?.id, false, 'invalid: bad signature'])
         }
 
@@ -159,8 +165,12 @@ wss.on('connection', (socket, req) => {
   })
 })
 
-server.listen(process.env.PORT, () => {
-  console.log('Running on port', process.env.PORT)
+initNostrWasm().then(nostrWasm => {
+  setNostrWasm(nostrWasm)
+
+  server.listen(process.env.PORT, () => {
+    console.log('Running on port', process.env.PORT)
+  })
 })
 
 // Node ignores these signals when running as PID 1, as it does in a container

@@ -6,6 +6,7 @@
   },
   "dependencies": {
     "nostr-tools": "^2.26.1",
+    "nostr-wasm": "0.1.0",
     "ws": "^8.23.1"
   },
   "scripts": {
